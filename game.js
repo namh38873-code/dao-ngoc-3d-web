@@ -33,44 +33,174 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.12;
+renderer.toneMappingExposure=1.06;
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x8fd3f4);
-scene.fog=new THREE.Fog(0x8fd3f4,58,135);
-const camera=new THREE.PerspectiveCamera(52,1,0.1,320);
+scene.background=new THREE.Color(0x9fd8ef);
+scene.fog=new THREE.Fog(0xa8dcef,72,170);
+/* TOP-DOWN: camera cao 18.5, lùi 8.2, nhìn trước 1.6 -> góc dốc ~62 độ */
+const CAM={h:19.5,back:8.2,ahead:-2.2,lookY:1.0};
+const camera=new THREE.PerspectiveCamera(48,1,0.1,340);
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
 addEventListener('resize',resize);resize();
 
-scene.add(new THREE.HemisphereLight(0xd8f2ff,0x5d7a4a,1.05));
-const sun=new THREE.DirectionalLight(0xfff2d8,2.3);
+scene.add(new THREE.HemisphereLight(0xe6f4ff,0x4e6b3e,0.82));
+const sun=new THREE.DirectionalLight(0xfff0d0,2.65);
 sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
-sun.shadow.camera.left=-30;sun.shadow.camera.right=30;sun.shadow.camera.top=30;sun.shadow.camera.bottom=-30;
+sun.shadow.camera.left=-27;sun.shadow.camera.right=27;sun.shadow.camera.top=27;sun.shadow.camera.bottom=-27;sun.shadow.radius=4;sun.shadow.normalBias=0.03;
 sun.shadow.camera.far=100;sun.shadow.bias=-0.0006;
 scene.add(sun);scene.add(sun.target);
 
-/* terrain (địa hình code, nhà/cây/quái là asset thật) */
+/* terrain: texture vẽ chi tiết theo vùng (cỏ/đường đá/cát/hang/đền), nhà/cây/quái là asset thật */
+const waterMats=[];
+function seededRand(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function makeGroundTexture(){
+  const W=1024,H=2048,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const g=cv.getContext('2d'),R=seededRand(20261226);
+  const X=x=>(x+27)/54*W, Y=z=>(z+96)/156*H; // canvas top=z-96 den, bottom=z60 bien
+  const zones=[[46,26,'#eed49a'],[26,4,'#69b84f'],[4,-30,'#3f8f46'],[-30,-52,'#6b5f52'],[-52,-96,'#d9c69c']];
+  for(const [z1,z2,col] of zones){g.fillStyle=col;g.fillRect(0,Y(z2),W,Y(z1)-Y(z2));}
+  // mảng màu loang lớn cho đỡ phẳng
+  for(let i=0;i<900;i++){
+    const x=-27+R()*54,z=46-R()*140,zone=zoneAt(z);
+    const cols={beach:['#f6e2ac','#e4c887'],village:['#5cab47','#7cc65e','#64b34e'],forest:['#357c3c','#4da354','#2f7040'],cave:['#5d5247','#7a6c5c','#65584c'],temple:['#cdbb8d','#e6d6ac']}[zone];
+    g.fillStyle=cols[(R()*cols.length)|0];g.globalAlpha=0.16+R()*0.2;
+    g.beginPath();g.ellipse(X(x),Y(z),18+R()*70,10+R()*40,R()*3,0,7);g.fill();
+  }
+  g.globalAlpha=1;
+  // đường mòn uốn lượn + đá lát
+  for(let z=27;z>-80;z-=0.55){
+    const cx=Math.sin(z*0.35)*0.35,zone=zoneAt(z);
+    g.fillStyle=zone==='cave'?'#8a7a66':zone==='temple'?'#c4ae7e':'#c9a86a';
+    g.globalAlpha=0.85;g.beginPath();g.ellipse(X(cx),Y(z),X(2.7)-X(0),9,0,0,7);g.fill();
+  }
+  g.globalAlpha=1;
+  for(let z=26;z>-79;z-=1.35){
+    const cx=Math.sin(z*0.35)*0.35+(R()-0.5)*1.6;
+    g.fillStyle=['#b7a888','#cabd9d','#a99a7d'][(R()*3)|0];
+    g.beginPath();g.ellipse(X(cx),Y(z),8+R()*10,5+R()*6,R()*3,0,7);g.fill();
+    g.strokeStyle='rgba(90,75,55,.22)';g.lineWidth=1.5;g.stroke();
+  }
+  // chi tiết nhỏ: cỏ, cát, sỏi, vết nứt hang, gạch đền
+  for(let i=0;i<26000;i++){
+    const x=-26+R()*52,z=46-R()*138,zone=zoneAt(z),px=X(x),py=Y(z);
+    if(zone==='village'||zone==='forest'){
+      if(Math.abs(x)<3&&R()<0.8)continue;
+      g.strokeStyle=R()<0.5?'rgba(34,96,38,.55)':'rgba(150,220,110,.5)';g.lineWidth=1.6;
+      g.beginPath();g.moveTo(px,py);g.lineTo(px+(R()-0.5)*5,py-3-R()*6);g.stroke();
+    }else if(zone==='beach'){
+      g.fillStyle=R()<0.5?'rgba(255,246,210,.7)':'rgba(190,155,95,.55)';
+      g.fillRect(px,py,2.4,2.4);
+    }else if(zone==='cave'){
+      g.fillStyle=R()<0.5?'rgba(40,34,28,.5)':'rgba(160,145,125,.45)';
+      g.beginPath();g.ellipse(px,py,2+R()*5,1.5+R()*3,R()*3,0,7);g.fill();
+    }else{
+      g.fillStyle='rgba(150,128,86,.4)';g.fillRect(px,py,3,2);
+    }
+  }
+  // gạch sân đền
+  g.strokeStyle='rgba(146,124,82,.5)';g.lineWidth=3;
+  for(let x=-16;x<=16;x+=4){g.beginPath();g.moveTo(X(x),Y(-52));g.lineTo(X(x),Y(-82));g.stroke();}
+  for(let z=-54;z>=-82;z-=4){g.beginPath();g.moveTo(X(-16),Y(z));g.lineTo(X(16),Y(z));g.stroke();}
+  // vách đá hai bên đảo
+  for(const sx of [-1,1])for(let i=0;i<2600;i++){
+    const x=sx*(15.2+R()*11),z=46-R()*138;
+    g.fillStyle=R()<0.5?'rgba(110,104,92,.65)':'rgba(150,144,128,.6)';
+    g.beginPath();g.ellipse(X(x),Y(z),3+R()*9,2+R()*6,R()*3,0,7);g.fill();
+  }
+  const tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  return tex;
+}
+function makeWaterTexture(){
+  const cv=document.createElement('canvas');cv.width=cv.height=256;
+  const g=cv.getContext('2d'),R=seededRand(777);
+  g.fillStyle='#1b87c2';g.fillRect(0,0,256,256);
+  for(let i=0;i<240;i++){
+    g.strokeStyle=R()<0.6?'rgba(160,225,255,.5)':'rgba(255,255,255,.65)';
+    g.lineWidth=1.5+R()*2;const y=R()*256,x=R()*256,len=14+R()*42;
+    g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+len/2,y-4-R()*5,x+len,y);g.stroke();
+  }
+  const tex=new THREE.CanvasTexture(cv);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;
+  return tex;
+}
 {
   const geo=new THREE.PlaneGeometry(54,156,108,312);geo.rotateX(-Math.PI/2);
-  const pos=geo.attributes.position,colors=new Float32Array(pos.count*3),tmp=new THREE.Color();
-  const cSand=new THREE.Color(0xf2d492),cGrass=new THREE.Color(0x6fbc52),cForest=new THREE.Color(0x43924a),
-        cCave=new THREE.Color(0x71665c),cTemple=new THREE.Color(0xd8c9a3),cRock=new THREE.Color(0x8a8578),cPath=new THREE.Color(0xc9a86a);
+  const pos=geo.attributes.position;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i)-18;pos.setZ(i,z);
     pos.setY(i,groundHeight(x,z));
-    const zone=zoneAt(z);
-    tmp.copy(zone==='beach'?cSand:zone==='village'?cGrass:zone==='forest'?cForest:zone==='cave'?cCave:cTemple);
-    if(Math.abs(x)<2.6+Math.sin(z*0.35)*0.35&&zone!=='beach')tmp.lerp(cPath,0.75);
-    if(Math.abs(x)>15.5)tmp.lerp(cRock,0.7);
-    const n=0.95+Math.abs(Math.sin(x*12.9+z*7.7)*43758.5%1)*0.08;
-    colors[i*3]=tmp.r*n;colors[i*3+1]=tmp.g*n;colors[i*3+2]=tmp.b*n;
   }
-  geo.setAttribute('color',new THREE.BufferAttribute(colors,3));geo.computeVertexNormals();
-  const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
+  geo.computeVertexNormals();
+  const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:makeGroundTexture(),roughness:0.96,metalness:0}));
   ground.receiveShadow=true;scene.add(ground);
-  const sea=new THREE.Mesh(new THREE.PlaneGeometry(420,420),new THREE.MeshStandardMaterial({color:0x1f8fc4,roughness:0.22,transparent:true,opacity:0.93}));
-  sea.rotation.x=-Math.PI/2;sea.position.y=-0.55;scene.add(sea);
-  const stream=new THREE.Mesh(new THREE.PlaneGeometry(34,3.6),new THREE.MeshStandardMaterial({color:0x35b6e8,roughness:0.18,transparent:true,opacity:0.9}));
+  const seaTex=makeWaterTexture();seaTex.repeat.set(26,26);
+  const seaMat=new THREE.MeshStandardMaterial({map:seaTex,color:0x9fd8f2,roughness:0.16,transparent:true,opacity:0.95});
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(460,460),seaMat);
+  sea.rotation.x=-Math.PI/2;sea.position.y=-0.55;scene.add(sea);waterMats.push({tex:seaTex,sx:0.006,sy:0.004});
+  const stTex=makeWaterTexture();stTex.repeat.set(7,1);
+  const stream=new THREE.Mesh(new THREE.PlaneGeometry(34,3.6),
+    new THREE.MeshStandardMaterial({map:stTex,color:0xbfeaff,roughness:0.14,transparent:true,opacity:0.92}));
   stream.rotation.x=-Math.PI/2;stream.position.set(0,groundHeight(8,-16)+0.34,-16);scene.add(stream);
+  waterMats.push({tex:stTex,sx:0.05,sy:0});
+  // bọt sóng mép bãi biển
+  const foam=new THREE.Mesh(new THREE.PlaneGeometry(40,2.6),
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.35,depthWrite:false}));
+  foam.rotation.x=-Math.PI/2;foam.position.set(0,-0.18,46.5);scene.add(foam);
+  waterMats.push({foam:true,mesh:foam});
+}
+
+/* rải chi tiết mặt đất: bụi cỏ, hoa, sỏi (instanced, nhẹ) */
+function scatterDetails(){
+  const R=seededRand(4242),dummy=new THREE.Object3D(),col=new THREE.Color();
+  const put=(mesh,i,x,z,s,rot)=>{dummy.position.set(x,groundHeight(x,z),z);dummy.rotation.set(0,rot,0);dummy.scale.setScalar(s);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);};
+  const grass=new THREE.InstancedMesh(new THREE.ConeGeometry(0.15,0.44,6),
+    new THREE.MeshStandardMaterial({roughness:1}),800);
+  let gi=0,guard=0;
+  while(gi<800&&guard++<20000){
+    const x=-15.5+R()*31,z=25-R()*57; // làng + rừng
+    if(Math.abs(x-Math.sin(z*0.35)*0.35)<3.1)continue;
+    if(Math.abs(z+16)<2.4)continue;
+    put(grass,gi,x,z,0.7+R()*0.9,R()*6.28);
+    grass.setColorAt(gi,col.setHSL(0.3+R()*0.04,0.5,0.26+R()*0.12));gi++;
+  }
+  grass.count=gi;grass.receiveShadow=true;scene.add(grass);
+  const flowers=new THREE.InstancedMesh(new THREE.SphereGeometry(0.085,8,6),
+    new THREE.MeshStandardMaterial({roughness:0.7}),170);
+  let fi=0;guard=0;
+  while(fi<170&&guard++<12000){
+    const x=-14.5+R()*29,z=25-R()*52;
+    if(Math.abs(x-Math.sin(z*0.35)*0.35)<3)continue;
+    if(Math.abs(z+16)<2.4)continue;
+    dummy.position.set(x,groundHeight(x,z)+0.2,z);dummy.rotation.set(0,0,0);
+    dummy.scale.setScalar(0.8+R()*0.9);dummy.updateMatrix();flowers.setMatrixAt(fi,dummy.matrix);
+    flowers.setColorAt(fi,col.set([0xff8fb8,0xffe08a,0xffffff,0xffb3a0][(R()*4)|0]));fi++;
+  }
+  flowers.count=fi;scene.add(flowers);
+  const pebbles=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.16),
+    new THREE.MeshStandardMaterial({roughness:1}),220);
+  for(let i=0;i<220;i++){
+    const x=-16+R()*32,z=45-R()*126;
+    put(pebbles,i,x,z,0.4+R()*0.9,R()*6.28);
+    pebbles.setColorAt(i,col.setHSL(0.1,0.1,0.36+R()*0.16));
+  }
+  pebbles.castShadow=true;pebbles.receiveShadow=true;scene.add(pebbles);
+}
+const torchLights=[];
+let motes=null,motesBase=null;
+function makeMotes(){
+  const N=340,posArr=new Float32Array(N*3);motesBase=new Float32Array(N*3);
+  const R=seededRand(99);
+  for(let i=0;i<N;i++){
+    const cave=R()<0.45;
+    const x=-14+R()*28,z=cave?-31-R()*20:3-R()*32;
+    const y=groundHeight(x,z)+0.6+R()*2.6;
+    motesBase.set([x,y,z],i*3);posArr.set([x,y,z],i*3);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(posArr,3));
+  motes=new THREE.Points(geo,new THREE.PointsMaterial({color:0xfff2b0,size:0.16,transparent:true,opacity:0.75,depthWrite:false,blending:THREE.AdditiveBlending}));
+  scene.add(motes);
 }
 
 /* ================= asset loading ================= */
@@ -146,8 +276,8 @@ async function buildWorld(){
   await place('rock_single_C.gltf',-9,-49,{scale:2.4,collide:1.6});
   for(const [x,z] of [[-3.4,-36],[3.4,-36],[-3.4,-46],[3.4,-46],[-3.4,-55],[3.4,-55]]){
     const t=await place('torch_lit.gltf.glb',x,z,{scale:1.5});
-    const pl=new THREE.PointLight(0xff9a3d,14,13,1.8);
-    pl.position.set(x,groundHeight(x,z)+2.2,z);scene.add(pl);
+    const pl=new THREE.PointLight(0xff9a3d,16,14,1.8);
+    pl.position.set(x,groundHeight(x,z)+2.2,z);scene.add(pl);torchLights.push({pl,base:16,ph:Math.random()*9});
   }
   await place('shrine.gltf',8,-48,{scale:2.2,rotY:-0.6,collide:1.8});
   await place('barrel_large.gltf.glb',-6,-43,{scale:0.95,collide:0.9});
@@ -169,6 +299,28 @@ async function buildWorld(){
   await place('candle_lit.gltf.glb',-3,-76,{scale:1.6});
   await place('candle_lit.gltf.glb',3,-76,{scale:1.6});
   await place('sword_shield.gltf.glb',-5,-74,{scale:1.7,collide:0.8});
+  // ---- bố trí dày thêm: làng sống động, rừng dày, hang/đền có điểm nhấn
+  await place('crate_A_big.gltf',7.6,13.8,{scale:1.5,rotY:0.5,collide:1});
+  await place('barrel.gltf',8.6,12.8,{scale:1.6,collide:0.7});
+  await place('barrel.gltf',-7.4,12.6,{scale:1.6,collide:0.7});
+  await place('crate_A_big.gltf',-6.6,22.5,{scale:1.4,rotY:-0.4,collide:1});
+  await place('tree_single_A.gltf',-6.8,26,{scale:2.4,collide:0.8});
+  await place('tree_single_B.gltf',7,27,{scale:2.4,collide:0.8});
+  await place('tree_single_B.gltf',-12.5,14,{scale:2.6,collide:0.8});
+  await place('tree_single_A.gltf',12.8,16,{scale:2.6,collide:0.8});
+  const extraTrees=[[-13.5,-3],[13.5,-11],[-13,-22],[13,-28],[-10,-30],[10.5,-4],[-14,2],[14,-19],[-9.5,-17.5],[9.8,-22]];
+  let ei=0;
+  for(const [x,z] of extraTrees){
+    const names=['trees_A_medium.gltf','trees_B_medium.gltf','trees_A_small.gltf','trees_B_medium.gltf','tree_single_B.gltf'];
+    await place(names[ei++%names.length],x,z,{scale:rand(2.1,2.9),rotY:rand(0,6.28),collide:1});
+  }
+  await place('rock_single_A.gltf',-12.5,-36,{scale:2.2,collide:1.4});
+  await place('rock_single_B.gltf',12.5,-49,{scale:2.2,collide:1.4});
+  await place('tree_dead_medium.gltf',-10,-52,{scale:2.4,collide:1});
+  await place('tree_dead_large.gltf',10.5,-53,{scale:2.4,collide:1});
+  for(const [x,z] of [[-6.4,-60],[6.4,-60],[-6.4,-74],[6.4,-74]])
+    await place('candle_lit.gltf.glb',x,z,{scale:1.8});
+  scatterDetails();makeMotes();
 }
 let gateGroup=null,gateDoor=null,gateOpen=false,gateAnim=0;
 
@@ -177,6 +329,9 @@ function makeActor(gltf,scale=1){
   const model=SkeletonUtils.clone(gltf.scene);
   model.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;}});
   const group=new THREE.Group();group.add(model);group.scale.setScalar(scale);
+  const blob=new THREE.Mesh(new THREE.CircleGeometry(0.62,24),
+    new THREE.MeshBasicMaterial({color:0x10240f,transparent:true,opacity:0.32,depthWrite:false}));
+  blob.rotation.x=-Math.PI/2;blob.position.y=0.04;group.add(blob);
   scene.add(group);
   const mixer=new THREE.AnimationMixer(model);
   const actions={};
@@ -249,6 +404,28 @@ function burst(x,y,z,color,n=14,speed=3.4){
     scene.add(p);particles.push(p);
   }
 }
+const fxRings=[];
+function slashArc(x,y,z,angle){
+  const geo=new THREE.RingGeometry(1.1,2.7,28,1,-0.85,1.7);
+  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x9fe8ff,transparent:true,opacity:0.6,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+  m.rotation.x=-Math.PI/2;m.rotation.z=angle-Math.PI/2;
+  m.position.set(x,y+1.15,z);scene.add(m);
+  fxRings.push({m,life:0.22,max:0.22,grow:1.7});
+}
+function shockRing(x,y,z,color=0xff9a3d,maxR=5.4){
+  const m=new THREE.Mesh(new THREE.RingGeometry(0.85,1,40),
+    new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.8,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,y+0.25,z);scene.add(m);
+  fxRings.push({m,life:0.5,max:0.5,grow:maxR});
+}
+function updateFxRings(dt){
+  for(let i=fxRings.length-1;i>=0;i--){
+    const f=fxRings[i];f.life-=dt;
+    if(f.life<=0){scene.remove(f.m);f.m.geometry.dispose();f.m.material.dispose();fxRings.splice(i,1);continue;}
+    const t=1-f.life/f.max,s=0.4+f.grow*t;
+    f.m.scale.set(s,s,s);f.m.material.opacity=0.85*(1-t);
+  }
+}
 function updateParticles(dt){
   for(let i=particles.length-1;i>=0;i--){
     const p=particles[i],u=p.userData;u.life-=dt;
@@ -265,13 +442,13 @@ const enemies=[],npcs=[],interactables=[];
 
 async function spawnPlayer(){
   const gltf=await loadAsset('Knight.glb');
-  player=makeActor(gltf,1.05);
+  player=makeActor(gltf,1.22);
   player.group.position.set(P.x,groundHeight(P.x,P.z),P.z);
   player.play('Idle');
 }
 async function spawnNpc(file,x,z,name,lines,faceAngle=Math.PI){
   const gltf=await loadAsset(file);
-  const a=makeActor(gltf,1.05);
+  const a=makeActor(gltf,1.2);
   a.group.position.set(x,groundHeight(x,z),z);
   a.group.rotation.y=faceAngle;
   a.play('Idle');
@@ -308,11 +485,11 @@ function advanceDialog(){
 }
 
 const ENEMY_TYPES={
-  minion:{file:'Skeleton_Minion.glb',hp:34,speed:2.6,dmg:8,scale:1.02,coins:6,name:'Xương nhỏ'},
-  rogue:{file:'Skeleton_Rogue.glb',hp:46,speed:3.4,dmg:11,scale:1.05,coins:10,name:'Xương trộm'},
-  warrior:{file:'Skeleton_Warrior.glb',hp:70,speed:2.7,dmg:15,scale:1.12,coins:16,name:'Xương chiến'},
-  mage:{file:'Skeleton_Mage.glb',hp:52,speed:2.4,dmg:13,scale:1.05,coins:18,name:'Xương pháp sư'},
-  boss:{file:'Skeleton_Warrior.glb',hp:420,speed:2.9,dmg:22,scale:2.15,coins:200,name:'Xương Vương'},
+  minion:{file:'Skeleton_Minion.glb',hp:34,speed:2.6,dmg:8,scale:1.18,coins:6,name:'Xương nhỏ'},
+  rogue:{file:'Skeleton_Rogue.glb',hp:46,speed:3.4,dmg:11,scale:1.22,coins:10,name:'Xương trộm'},
+  warrior:{file:'Skeleton_Warrior.glb',hp:70,speed:2.7,dmg:15,scale:1.3,coins:16,name:'Xương chiến'},
+  mage:{file:'Skeleton_Mage.glb',hp:52,speed:2.4,dmg:13,scale:1.22,coins:18,name:'Xương pháp sư'},
+  boss:{file:'Skeleton_Warrior.glb',hp:420,speed:2.9,dmg:22,scale:2.35,coins:200,name:'Xương Vương'},
 };
 async function spawnEnemy(type,x,z){
   const cfg=ENEMY_TYPES[type];
@@ -458,6 +635,7 @@ function doInteract(){
 function doAttack(){
   if(!state.started||state.over||P.dead||P.atkCd>0||dialogNpc)return;
   P.atkCd=0.42;P.atkAnimT=0.42;sfx.swing();
+  slashArc(P.x,groundHeight(P.x,P.z),P.z,P.angle);
   player.play(Math.random()<0.5?'1H_Melee_Attack_Chop':'1H_Melee_Attack_Slice_Diagonal',{once:true,speed:1.5});
   const fx=Math.sin(P.angle),fz=Math.cos(P.angle);
   let hitAny=false;
@@ -622,6 +800,7 @@ function updateEnemies(dt){
           setTimeout(()=>{
             if(e.dead)return;
             burst(e.x,groundHeight(e.x,e.z)+0.5,e.z,0xff9a3d,42,6);
+            shockRing(e.x,groundHeight(e.x,e.z),e.z);
             beep(70,0.5,'sawtooth',0.2,-30);
             if(dist(e.x,e.z,P.x,P.z)<5.2)hurtPlayer(26,e.x,e.z);
           },520);
@@ -674,7 +853,7 @@ function animate(){
     updatePlayer(dt);updateEnemies(dt);updateNpcs(dt);
     // camera nghiêng cố định đi theo, không xoay tự do, không quán tính
     const tx=P.x,ty=groundHeight(P.x,P.z),tz=P.z;
-    const cx=tx,cy=ty+10.8,cz=tz+13.8;
+    const cx=tx,cy=ty+CAM.h,cz=tz+CAM.back;
     if(!camInit){camera.position.set(cx,cy,cz);camInit=true;}
     else{
       const k=1-Math.pow(0.0001,dt); // bám nhanh, dừng là dừng
@@ -682,14 +861,29 @@ function animate(){
       camera.position.y=lerp(camera.position.y,cy,k);
       camera.position.z=lerp(camera.position.z,cz,k);
     }
-    camera.lookAt(tx,ty+1.1,tz-3.2);
+    camera.lookAt(tx,ty+CAM.lookY,tz+CAM.ahead);
     sun.position.set(tx+18,ty+30,tz+12);sun.target.position.set(tx,ty,tz);
     // cave/temple mood
     const zone=zoneAt(P.z);
-    const targetBg=zone==='cave'?new THREE.Color(0x2c3542):zone==='temple'?new THREE.Color(0x9fc7e8):new THREE.Color(0x8fd3f4);
+    const targetBg=zone==='cave'?new THREE.Color(0x46536a):zone==='temple'?new THREE.Color(0xa9d2ec):new THREE.Color(0x9fd8ef);
     scene.background.lerp(targetBg,dt*2);scene.fog.color.copy(scene.background);
   }
-  updateParticles(dt);
+  updateParticles(dt);updateFxRings(dt);
+  const tNow=performance.now()/1000;
+  for(const w of waterMats){
+    if(w.tex){w.tex.offset.x=(tNow*w.sx)%1;w.tex.offset.y=(tNow*w.sy)%1;}
+    if(w.foam){w.mesh.material.opacity=0.26+Math.sin(tNow*1.6)*0.12;w.mesh.position.z=46.5+Math.sin(tNow*0.9)*0.5;}
+  }
+  for(const t of torchLights)t.pl.intensity=t.base*(0.88+Math.sin(tNow*11+t.ph)*0.08+Math.sin(tNow*23+t.ph*2)*0.06);
+  if(motes){
+    const arr=motes.geometry.attributes.position.array;
+    for(let i=0;i<arr.length;i+=3){
+      arr[i]=motesBase[i]+Math.sin(tNow*0.7+i)*0.5;
+      arr[i+1]=motesBase[i+1]+Math.sin(tNow*1.3+i*0.7)*0.35;
+      arr[i+2]=motesBase[i+2]+Math.cos(tNow*0.5+i)*0.5;
+    }
+    motes.geometry.attributes.position.needsUpdate=true;
+  }
   renderer.render(scene,camera);
 }
 
@@ -697,13 +891,13 @@ function animate(){
 const params=new URLSearchParams(location.search);
 async function boot(){
   $('startBtn').textContent='ĐANG TẢI...';
-  const allAssets=['tent.gltf','crate_A_big.gltf','barrel.gltf','rock_single_A.gltf','rock_single_B.gltf','rock_single_C.gltf','rock_single_D.gltf','rock_single_E.gltf','tree_single_A.gltf','tree_single_B.gltf','building_home_A_green.gltf','building_home_B_green.gltf','building_tavern_green.gltf','building_market_green.gltf','building_well_green.gltf','building_church_green.gltf','lantern_standing.gltf','fence_wood_straight.gltf','trees_A_large.gltf','trees_B_large.gltf','trees_A_medium.gltf','trees_B_medium.gltf','building_bridge_A.gltf','mountain_A_grass_trees.gltf','mountain_B_grass.gltf','hills_A_trees.gltf','hills_B.gltf','tree_dead_large.gltf','tree_dead_medium.gltf','torch_lit.gltf.glb','shrine.gltf','barrel_large.gltf.glb','rubble_large.gltf.glb','wall_straight.gltf','wall_straight_gate.gltf','pillar.gltf.glb','banner_red.gltf.glb','stairs_wide.gltf.glb','candle_lit.gltf.glb','sword_shield.gltf.glb','Knight.glb','Mage.glb','Rogue.glb','Barbarian.glb','Skeleton_Minion.glb','Skeleton_Rogue.glb','Skeleton_Warrior.glb','Skeleton_Mage.glb','chest_gold.glb'];
+  const allAssets=['tent.gltf','crate_A_big.gltf','barrel.gltf','rock_single_A.gltf','rock_single_B.gltf','rock_single_C.gltf','rock_single_D.gltf','rock_single_E.gltf','tree_single_A.gltf','tree_single_B.gltf','building_home_A_green.gltf','building_home_B_green.gltf','building_tavern_green.gltf','building_market_green.gltf','building_well_green.gltf','building_church_green.gltf','lantern_standing.gltf','fence_wood_straight.gltf','trees_A_large.gltf','trees_B_large.gltf','trees_A_medium.gltf','trees_B_medium.gltf','trees_A_small.gltf','building_bridge_A.gltf','mountain_A_grass_trees.gltf','mountain_B_grass.gltf','hills_A_trees.gltf','hills_B.gltf','tree_dead_large.gltf','tree_dead_medium.gltf','torch_lit.gltf.glb','shrine.gltf','barrel_large.gltf.glb','rubble_large.gltf.glb','wall_straight.gltf','wall_straight_gate.gltf','pillar.gltf.glb','banner_red.gltf.glb','stairs_wide.gltf.glb','candle_lit.gltf.glb','sword_shield.gltf.glb','Knight.glb','Mage.glb','Rogue.glb','Barbarian.glb','Skeleton_Minion.glb','Skeleton_Rogue.glb','Skeleton_Warrior.glb','Skeleton_Mage.glb','chest_gold.glb'];
   await Promise.all(allAssets.map(n=>loadAsset(n)));
   await buildWorld();
   await spawnAll();
   setQuest(0);updateHp();
-  camera.position.set(P.x,groundHeight(P.x,P.z)+10.8,P.z+13.8);
-  camera.lookAt(P.x,groundHeight(P.x,P.z)+1.2,P.z-2.5);
+  camera.position.set(P.x,groundHeight(P.x,P.z)+CAM.h,P.z+CAM.back);
+  camera.lookAt(P.x,groundHeight(P.x,P.z)+CAM.lookY,P.z+CAM.ahead);
   animate();
   $('startBtn').textContent='CHƠI';
   window.__ready=true;
@@ -734,7 +928,7 @@ function setupShot(name){
     if(e){e.x=1.6;e.z=-11;e.aggro=true;}
     setTimeout(()=>doAttack(),350);}
   else if(name==='cave'){teleport(0,-42);P.angle=Math.PI;}
-  else if(name==='boss'){teleport(0,-66);P.angle=Math.PI;setQuest(3);
+  else if(name==='boss'){teleport(0,-67.5);P.angle=Math.PI;setQuest(3);
     if(boss){boss.aggro=true;}}
 }
 window.__game={state,P,joy,enemies,npcs,teleport,doAttack,doRoll,doInteract,damageEnemy,hurtPlayer,
@@ -747,7 +941,7 @@ async function runAutotest(){
     ok('assets loaded: player+npcs+enemies',!!player&&npcs.length===3&&enemies.length===11);
     ok('player anim clips',!!(player.actions['Idle']&&player.actions['Running_A']&&player.actions['1H_Melee_Attack_Chop']&&player.actions['Dodge_Forward']));
     // movement via joystick state
-    const z0=P.z;joy.x=0;joy.y=-1;for(let i=0;i<60&&P.z>=z0-1.5;i++)await wait(250);joy.x=0;joy.y=0;
+    const z0=P.z;joy.x=0;joy.y=-1;for(let i=0;i<180;i++)updatePlayer(1/60);joy.x=0;joy.y=0;
     ok('joystick move north',P.z<z0-1.5);
     // talk to elder -> quest 1
     teleport(1.8,16);doInteract();await wait(120);
@@ -762,7 +956,7 @@ async function runAutotest(){
     // roll i-frames
     const php=state.playerHp;P.rollCd=0;doRoll();hurtPlayer(20,e.x,e.z);
     ok('roll dodges damage',state.playerHp===php);
-    for(let i=0;i<60&&P.rollT>0;i++)await wait(250);
+    for(let i=0;i<180&&P.rollT>0;i++)updatePlayer(1/60);
     hurtPlayer(10,e.x,e.z);
     ok('enemy hit damages player',state.playerHp===php-10);
     // kill 3 forest enemies -> quest 2
@@ -778,7 +972,7 @@ async function runAutotest(){
     teleport(0,-48.8);doInteract();await wait(150);
     ok('switch opens gate + quest boss',state.switchOn&&gateOpen&&state.quest===3);
     // boss fight
-    teleport(0,-69);await wait(900);
+    teleport(0,-69);for(let i=0;i<180&&!state.bossActive;i++)updateEnemies(1/60);
     ok('boss activates + bar shows',state.bossActive&&$('bossWrap').style.display==='block');
     damageEnemy(boss,99999,0,-1);await wait(200);
     ok('boss dies -> quest done',state.bossDead&&state.quest===4);
