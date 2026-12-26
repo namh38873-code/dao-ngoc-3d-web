@@ -1,0 +1,13 @@
+Đảo Ngọc 3D — Credits / Giấy phép asset
+
+Toàn bộ model 3D trong game là asset thật miễn phí CC0 của KayKit (Kay Lousberg, www.kaylousberg.com):
+- KayKit Character Pack: Adventurers 1.0 (Knight, Rogue, Mage, Barbarian, Rogue_Hooded) — CC0
+- KayKit Character Pack: Skeletons 1.0 (Skeleton Minion/Rogue/Warrior/Mage) — CC0
+- KayKit Dungeon Remastered 1.0 (rương, cột, đuốc, cầu thang, cổng, thùng, xu, cờ) — CC0
+- KayKit Medieval Hexagon Pack 1.0 (nhà, chợ, giếng, nhà thờ, cầu, hàng rào, cây, đá, núi, đồi, lều) — CC0
+- KayKit Halloween Bits 1.0 (đền thờ nhỏ, cây chết, đèn lồng) — CC0
+Giấy phép CC0: http://creativecommons.org/publicdomain/zero/1.0/
+Nguồn: https://github.com/KayKit-Game-Assets (LICENSE.txt trong từng pack ghi rõ CC0)
+
+Engine: Three.js (MIT License).
+Địa hình, gameplay, giao diện: code riêng của game này.

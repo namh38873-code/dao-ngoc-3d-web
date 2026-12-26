@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Đảo Ngọc 3D</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0b1c26;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+  #c{position:fixed;inset:0;display:block}
+  .hud{position:fixed;z-index:5;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.55);pointer-events:none}
+  #topLeft{top:calc(10px + env(safe-area-inset-top));left:12px}
+  #hpWrap{width:min(220px,34vw);height:18px;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.85);border-radius:10px;overflow:hidden}
+  #hpBar{height:100%;width:100%;background:linear-gradient(90deg,#ff5a5a,#ff9a3d);transition:width .18s}
+  #coinRow{margin-top:6px;font-weight:800;font-size:17px}
+  #quest{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:52vw;text-align:center;background:rgba(6,30,40,.62);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:7px 14px;font-size:clamp(12px,2.4vh,16px);font-weight:700;line-height:1.3}
+  #bossWrap{top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(480px,62vw);display:none;text-align:center}
+  #bossName{font-weight:900;letter-spacing:1px;font-size:15px;color:#ffd9a0}
+  #bossOuter{height:15px;background:rgba(0,0,0,.55);border:2px solid #ffd9a0;border-radius:9px;overflow:hidden;margin-top:3px}
+  #bossBar{height:100%;width:100%;background:linear-gradient(90deg,#b71c1c,#ff7043);transition:width .15s}
+  #toast{bottom:24vh;left:50%;transform:translateX(-50%);background:rgba(6,30,40,.78);border:1px solid rgba(255,255,255,.4);border-radius:12px;padding:9px 16px;font-weight:700;font-size:clamp(13px,2.6vh,17px);opacity:0;transition:opacity .25s;white-space:nowrap;max-width:92vw}
+  #dialog{bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(560px,86vw);background:rgba(8,32,42,.92);border:2px solid #ffd9a0;border-radius:16px;padding:14px 18px;display:none;pointer-events:auto}
+  #dlgName{color:#ffd9a0;font-weight:900;margin-bottom:4px}
+  #dlgText{font-size:16px;line-height:1.45}
+  #dlgHint{text-align:right;font-size:12px;opacity:.75;margin-top:6px}
+  /* controls */
+  #joyBase{position:fixed;z-index:6;left:calc(22px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.13);border:2px solid rgba(255,255,255,.45);touch-action:none}
+  #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.75);border:2px solid rgba(0,0,0,.25);transform:translate(-50%,-50%)}
+  .btn{position:fixed;z-index:6;border-radius:50%;border:2px solid rgba(255,255,255,.65);color:#fff;font-weight:900;text-shadow:0 2px 3px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;text-align:center;touch-action:none;cursor:pointer}
+  .btn:active{filter:brightness(1.35)}
+  #btnAtk{right:calc(24px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:92px;height:92px;background:rgba(214,69,42,.82);font-size:17px}
+  #btnRoll{right:calc(128px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:72px;height:72px;background:rgba(38,132,196,.82);font-size:15px}
+  #btnAct{right:calc(38px + env(safe-area-inset-right));bottom:calc(134px + env(safe-area-inset-bottom));width:72px;height:72px;background:rgba(46,160,90,.85);font-size:13px;padding:4px}
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(180deg,rgba(4,26,38,.55),rgba(4,26,38,.82));color:#fff;text-align:center;padding:20px}
+  .overlay h1{font-size:clamp(38px,11vh,72px);letter-spacing:2px;color:#ffe3ae;text-shadow:0 4px 0 #b25b1e,0 8px 22px rgba(0,0,0,.6)}
+  .overlay p{max-width:620px;line-height:1.55;font-size:clamp(14px,2.8vh,18px);text-shadow:0 2px 4px rgba(0,0,0,.7)}
+  .bigBtn{pointer-events:auto;background:linear-gradient(180deg,#ffb03a,#f07818);border:3px solid #ffe3ae;color:#fff;font-size:clamp(19px,4vh,26px);font-weight:900;padding:14px 46px;border-radius:999px;box-shadow:0 6px 0 #a34d0c,0 12px 24px rgba(0,0,0,.45);cursor:pointer}
+  .bigBtn:active{transform:translateY(4px);box-shadow:0 2px 0 #a34d0c}
+  #endScreen{display:none}
+  #rotateHint{display:none}
+  @media (orientation:portrait){
+    #rotateHint{display:flex;z-index:20;background:rgba(4,26,38,.94)}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud" id="topLeft">
+  <div id="hpWrap"><div id="hpBar"></div></div>
+  <div id="coinRow">🪙 <span id="coins">0</span></div>
+</div>
+<div class="hud" id="quest">Nhiệm vụ: Vào làng nói chuyện với Trưởng làng</div>
+<div class="hud" id="bossWrap"><div id="bossName">XƯƠNG VƯƠNG GIỮ ĐỀN</div><div id="bossOuter"><div id="bossBar"></div></div></div>
+<div class="hud" id="toast"></div>
+<div class="hud" id="dialog"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgHint">Chạm TƯƠNG TÁC để tiếp tục ▸</div></div>
+
+<div id="joyBase"><div id="joyKnob"></div></div>
+<div class="btn" id="btnAtk">CHÉM</div>
+<div class="btn" id="btnRoll">LĂN</div>
+<div class="btn" id="btnAct">TƯƠNG<br>TÁC</div>
+
+<div class="overlay" id="startScreen">
+  <h1>ĐẢO NGỌC</h1>
+  <p>Đảo bị Xương Vương chiếm đền ngọc. Đi từ bãi biển qua làng, rừng, hang rồi lên đền đánh boss lấy lại ngọc!<br>
+  Joystick trái để đi · CHÉM đánh quái · LĂN né đòn · TƯƠNG TÁC nói chuyện / mở rương / gạt công tắc.</p>
+  <button class="bigBtn" id="startBtn">CHƠI</button>
+</div>
+<div class="overlay" id="endScreen">
+  <h1 id="endTitle">THẮNG!</h1>
+  <p id="endText"></p>
+  <button class="bigBtn" id="againBtn">CHƠI LẠI</button>
+</div>
+<div class="overlay" id="rotateHint">
+  <h1 style="font-size:34px">XOAY NGANG MÀN HÌNH</h1>
+  <p>Đảo Ngọc chơi màn ngang. Xoay điện thoại ngang lại để chơi nhé!</p>
+</div>
+
+<script type="importmap">{"imports":{"three":"./three.module.js"}}</script>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
