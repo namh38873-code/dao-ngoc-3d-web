@@ -37,9 +37,9 @@ renderer.toneMappingExposure=1.06;
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9fd8ef);
 scene.fog=new THREE.Fog(0xa8dcef,72,170);
-/* TOP-DOWN: camera cao 18.5, lùi 8.2, nhìn trước 1.6 -> góc dốc ~62 độ */
-const CAM={h:19.5,back:8.2,ahead:-2.2,lookY:1.0};
-const camera=new THREE.PerspectiveCamera(48,1,0.1,340);
+/* TOP-DOWN kiểu Oceanhorn: góc dốc ~45 độ, thấy mặt tiền nhà + mặt đất quanh nhân vật */
+const CAM={h:15.8,back:12.8,ahead:-2.2,lookY:1.0};
+const camera=new THREE.PerspectiveCamera(50,1,0.1,340);
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
 addEventListener('resize',resize);resize();
 
@@ -212,9 +212,13 @@ async function loadAsset(name){
 }
 function cloneStatic(gltf){
   const o=gltf.scene.clone(true);
-  o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+  o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;
+    m.material=Array.isArray(m.material)?m.material.map(x=>x.clone()):m.material.clone();}});
   return o;
 }
+const occluders=[]; // vật cao phía camera có thể che nhân vật -> làm mờ
+function setOpacity(o,v){o.traverse(m=>{if(m.isMesh){const ms=Array.isArray(m.material)?m.material:[m.material];
+  for(const mt of ms){mt.transparent=v<0.999;mt.opacity=v;mt.depthWrite=v>=0.999;}}});}
 const colliders=[]; // {x,z,r}
 async function place(name,x,z,{scale=1,rotY=0,collide=0,yOff=0}={}){
   const gltf=await loadAsset(name);
@@ -223,6 +227,8 @@ async function place(name,x,z,{scale=1,rotY=0,collide=0,yOff=0}={}){
   o.position.set(x,groundHeight(x,z)+yOff,z);
   scene.add(o);
   if(collide)colliders.push({x,z,r:collide});
+  if(/building_|trees_|tree_|mountain|hills|pillar|shrine|tent/.test(name))
+    occluders.push({o,x,z,r:Math.max(2.2,collide+1.2),op:1});
   return o;
 }
 function bboxOf(o){o.updateWorldMatrix(true,true);return new THREE.Box3().setFromObject(o);}
@@ -237,12 +243,12 @@ async function buildWorld(){
   await place('tree_single_B.gltf',11,33,{scale:2.6,collide:0.8});
   await place('tree_single_A.gltf',-12,42,{scale:2.6,collide:0.8});
   // ---- village houses
-  await place('building_home_A_green.gltf',-9.8,19,{scale:3.7,rotY:Math.PI/2,collide:4.2});
-  await place('building_home_B_green.gltf',9.8,20,{scale:3.7,rotY:-Math.PI/2,collide:4.2});
-  await place('building_tavern_green.gltf',-10.2,10,{scale:3.7,rotY:Math.PI/2,collide:4.6});
-  await place('building_market_green.gltf',10.2,11,{scale:3.7,rotY:-Math.PI/2,collide:4.2});
+  await place('building_home_A_green.gltf',-9.8,19,{scale:3.7,rotY:0.12,collide:4.2});
+  await place('building_home_B_green.gltf',9.8,20,{scale:3.7,rotY:-0.12,collide:4.2});
+  await place('building_tavern_green.gltf',-10.2,10,{scale:3.7,rotY:0.1,collide:4.6});
+  await place('building_market_green.gltf',10.2,11,{scale:3.7,rotY:-0.1,collide:4.2});
   await place('building_well_green.gltf',5.2,15.5,{scale:3,collide:1.6});
-  await place('building_church_green.gltf',-10,26.5,{scale:3.4,rotY:Math.PI/2,collide:3.6});
+  await place('building_church_green.gltf',-10,26.5,{scale:3.4,rotY:0.08,collide:3.6});
   for(const [x,z] of [[-5,23],[5.2,23.5],[-5.4,6],[5.6,6.5]])
     await place('lantern_standing.gltf',x,z,{scale:1.7,collide:0.4});
   // fences along village path
@@ -862,6 +868,12 @@ function animate(){
       camera.position.z=lerp(camera.position.z,cz,k);
     }
     camera.lookAt(tx,ty+CAM.lookY,tz+CAM.ahead);
+    for(const oc of occluders){
+      const dz=oc.z-P.z,dx=Math.abs(oc.x-P.x);
+      const blocking=dz>0.5&&dz<10&&dx<oc.r;
+      const target=blocking?0.22:1;
+      if(Math.abs(oc.op-target)>0.01){oc.op+=(target-oc.op)*Math.min(1,dt*10);setOpacity(oc.o,oc.op);}
+    }
     sun.position.set(tx+18,ty+30,tz+12);sun.target.position.set(tx,ty,tz);
     // cave/temple mood
     const zone=zoneAt(P.z);
