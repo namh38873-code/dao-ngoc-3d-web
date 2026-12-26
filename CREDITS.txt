@@ -11,3 +11,4 @@ Nguồn: https://github.com/KayKit-Game-Assets (LICENSE.txt trong từng pack gh
 
 Engine: Three.js (MIT License).
 Địa hình, gameplay, giao diện: code riêng của game này.
+- Texture đá/cỏ/đá lát/gỗ: ambientCG (Rock023, Ground037, PavingStones128, Wood051) — CC0, https://ambientcg.com

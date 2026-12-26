@@ -13,16 +13,29 @@ function smoothstep(a,b,x){const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);}
 /* world: north=-Z. beach 46..26, village 26..4, forest 4..-30, cave -30..-52, temple -52..-82 */
 const WORLD={minX:-16.2,maxX:16.2,minZ:-79,maxZ:44.5};
 function groundHeight(x,z){
+  // đảo nhiều tầng rõ như mẫu: bãi biển -> làng -> rừng -> hang -> đền
   let h=0;
-  h+=1.3*smoothstep(26,21,z);
-  h+=1.3*smoothstep(4,-1,z);
-  h+=1.1*smoothstep(-30,-35,z);
-  h+=1.8*smoothstep(-52,-58,z);
-  h+=smoothstep(11,17,Math.abs(x))*2.6;
-  if(Math.abs(x)>4.5)h+=Math.sin(x*0.55)*Math.cos(z*0.4)*0.22*smoothstep(4.5,8,Math.abs(x));
+  h+=1.7*smoothstep(25.7,25.0,z);
+  h+=1.7*smoothstep(3.7,3.0,z);
+  h+=1.5*smoothstep(-30.3,-31.0,z);
+  h+=2.1*smoothstep(-52.3,-53.0,z);
+  h+=smoothstep(12.5,16.5,Math.abs(x))*3.4; // vách hai bên đảo
+  if(Math.abs(x)>4.5)h+=Math.sin(x*0.55)*Math.cos(z*0.4)*0.18*smoothstep(4.5,8,Math.abs(x));
   const stream=Math.exp(-Math.pow((z+16)/1.7,2));
-  if(Math.abs(x)>2.4)h-=stream*0.85;
+  if(Math.abs(x)>2.4)h-=stream*0.9;
   return h;
+}
+const STAIR_Z=[25.35,3.35,-30.65,-52.65];
+function tryMove(x,z,nx,nz){
+  // không leo/xuống vách tầng ngoài hành lang bậc thang giữa đảo
+  const dh=groundHeight(nx,nz)-groundHeight(x,z);
+  const inStairs=Math.abs(nx)<2.9&&STAIR_Z.some(sz=>Math.abs(nz-sz)<2.6);
+  if(Math.abs(dh)>0.42&&!inStairs){
+    if(Math.abs(groundHeight(nx,z)-groundHeight(x,z))<=0.42)return[nx,z];
+    if(Math.abs(groundHeight(x,nz)-groundHeight(x,z))<=0.42)return[x,nz];
+    return[x,z];
+  }
+  return[nx,nz];
 }
 const zoneAt=z=>z>26?'beach':z>4?'village':z>-30?'forest':z>-52?'cave':'temple';
 
@@ -33,18 +46,18 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.06;
+renderer.toneMappingExposure=1.13;
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x9fd8ef);
-scene.fog=new THREE.Fog(0xa8dcef,72,170);
+scene.background=new THREE.Color(0xa8d8ee);
+scene.fog=new THREE.Fog(0xf0d9ac,66,165);
 /* TOP-DOWN kiểu Oceanhorn: góc dốc ~45 độ, thấy mặt tiền nhà + mặt đất quanh nhân vật */
-const CAM={h:15.8,back:12.8,ahead:-2.2,lookY:1.0};
-const camera=new THREE.PerspectiveCamera(50,1,0.1,340);
+const CAM={h:17.6,back:11.2,ahead:-1.6,lookY:0.8}; // ~52 do, nhan vat nho vua, thay mat nha/vach/bac thang
+const camera=new THREE.PerspectiveCamera(48,1,0.1,340);
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
 addEventListener('resize',resize);resize();
 
-scene.add(new THREE.HemisphereLight(0xe6f4ff,0x4e6b3e,0.82));
-const sun=new THREE.DirectionalLight(0xfff0d0,2.65);
+scene.add(new THREE.HemisphereLight(0xfff3da,0x8a6a44,0.9));
+const sun=new THREE.DirectionalLight(0xffdfae,3.05);
 sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
 sun.shadow.camera.left=-27;sun.shadow.camera.right=27;sun.shadow.camera.top=27;sun.shadow.camera.bottom=-27;sun.shadow.radius=4;sun.shadow.normalBias=0.03;
 sun.shadow.camera.far=100;sun.shadow.bias=-0.0006;
@@ -57,12 +70,12 @@ function makeGroundTexture(){
   const W=1024,H=2048,cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const g=cv.getContext('2d'),R=seededRand(20261226);
   const X=x=>(x+27)/54*W, Y=z=>(z+96)/156*H; // canvas top=z-96 den, bottom=z60 bien
-  const zones=[[46,26,'#eed49a'],[26,4,'#69b84f'],[4,-30,'#3f8f46'],[-30,-52,'#6b5f52'],[-52,-96,'#d9c69c']];
+  const zones=[[46,26,'#f0d69c'],[26,4,'#7fbc55'],[4,-30,'#5da24e'],[-30,-52,'#8a7358'],[-52,-96,'#e2cd9e']];
   for(const [z1,z2,col] of zones){g.fillStyle=col;g.fillRect(0,Y(z2),W,Y(z1)-Y(z2));}
   // mảng màu loang lớn cho đỡ phẳng
   for(let i=0;i<900;i++){
     const x=-27+R()*54,z=46-R()*140,zone=zoneAt(z);
-    const cols={beach:['#f6e2ac','#e4c887'],village:['#5cab47','#7cc65e','#64b34e'],forest:['#357c3c','#4da354','#2f7040'],cave:['#5d5247','#7a6c5c','#65584c'],temple:['#cdbb8d','#e6d6ac']}[zone];
+    const cols={beach:['#f8e6b2','#e8cc8d'],village:['#6fb34c','#93cc68','#7fbc55'],forest:['#4c8f42','#6db35a','#437f3e'],cave:['#77634c','#97805f','#847052'],temple:['#d8c28f','#ecd9a8']}[zone];
     g.fillStyle=cols[(R()*cols.length)|0];g.globalAlpha=0.16+R()*0.2;
     g.beginPath();g.ellipse(X(x),Y(z),18+R()*70,10+R()*40,R()*3,0,7);g.fill();
   }
@@ -98,7 +111,7 @@ function makeGroundTexture(){
     }
   }
   // gạch sân đền
-  g.strokeStyle='rgba(146,124,82,.5)';g.lineWidth=3;
+  g.strokeStyle='rgba(146,124,82,.26)';g.lineWidth=2;
   for(let x=-16;x<=16;x+=4){g.beginPath();g.moveTo(X(x),Y(-52));g.lineTo(X(x),Y(-82));g.stroke();}
   for(let z=-54;z>=-82;z-=4){g.beginPath();g.moveTo(X(-16),Y(z));g.lineTo(X(16),Y(z));g.stroke();}
   // vách đá hai bên đảo
@@ -132,8 +145,52 @@ function makeWaterTexture(){
     pos.setY(i,groundHeight(x,z));
   }
   geo.computeVertexNormals();
-  const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:makeGroundTexture(),roughness:0.96,metalness:0}));
+  const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:makeGroundTexture(),color:0xffe9c4,roughness:0.96,metalness:0}));
   ground.receiveShadow=true;scene.add(ground);
+  // texture that CC0 ambientCG: da lat duong, vach da, go
+  const texLoader=new THREE.TextureLoader();
+  const loadTex=(name,rx,ry)=>{const t=texLoader.load('assets/tex/'+name);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};
+  window.__tex={rock:loadTex('rock.jpg',1,1),cobble:loadTex('cobble.jpg',1,1),wood:loadTex('wood.jpg',1,1),grass:loadTex('grass.jpg',8,8)};
+  // duong lat da cuoi uon theo dia hinh (ribbon bam mat dat)
+  {
+    const pts=[],uvs=[],idx=[];let vi=0;
+    for(let z=44;z>=-79;z-=1){
+      const cx=Math.sin(z*0.35)*0.35,w=2.0;
+      for(const sx of [-1,1]){
+        const x=cx+sx*w;pts.push(x,groundHeight(x,z)+0.07,z);uvs.push(sx<0?0:1.6,(44-z)/2.6);
+      }
+      if(vi>=2){const a=vi-2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}
+      vi+=2;
+    }
+    const pg=new THREE.BufferGeometry();
+    pg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+    pg.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    pg.setIndex(idx);pg.computeVertexNormals();
+    const path=new THREE.Mesh(pg,new THREE.MeshStandardMaterial({map:window.__tex.cobble,color:0xffffff,roughness:0.95}));
+    path.receiveShadow=true;scene.add(path);
+  }
+  // vach da dung dung o mep tang + hai ben dao (texture da nut that)
+  const cliffMat=new THREE.MeshBasicMaterial({map:window.__tex.rock,color:0xe0b98a,side:THREE.DoubleSide});
+  function cliffWall(x1,z1,x2,z2,topFn,botY){
+    const seg=28,pts=[],uvs=[],idx=[];
+    for(let i=0;i<=seg;i++){
+      const t=i/seg,x=lerp(x1,x2,t),z=lerp(z1,z2,t),top=topFn(x,z);
+      pts.push(x,top+0.15,z,x,botY,z);uvs.push(t*10,1,t*10,0);
+      if(i<seg){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}
+    }
+    const g2=new THREE.BufferGeometry();
+    g2.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+    g2.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    g2.setIndex(idx);g2.computeVertexNormals();
+    const m=new THREE.Mesh(g2,cliffMat);m.castShadow=true;m.receiveShadow=true;scene.add(m);
+  }
+  for(const [bz,lowH] of [[25.65,0],[3.65,1.7],[-30.35,3.4],[-52.35,4.9]]){
+    cliffWall(-17,bz,17,bz,(x,z)=>Math.min(groundHeight(x,z-1.6),lowH+2.0),lowH-0.4);
+  }
+  cliffWall(-16.6,45,-16.6,-80,(x,z)=>groundHeight(x+0.6,z),-1.2);
+  cliffWall(16.6,45,16.6,-80,(x,z)=>groundHeight(x-0.6,z),-1.2);
+  cliffWall(-16.6,45.5,16.6,45.5,(x,z)=>groundHeight(x,z-0.6),-1.2);
   const seaTex=makeWaterTexture();seaTex.repeat.set(26,26);
   const seaMat=new THREE.MeshStandardMaterial({map:seaTex,color:0x9fd8f2,roughness:0.16,transparent:true,opacity:0.95});
   const sea=new THREE.Mesh(new THREE.PlaneGeometry(460,460),seaMat);
@@ -223,6 +280,18 @@ const colliders=[]; // {x,z,r}
 async function place(name,x,z,{scale=1,rotY=0,collide=0,yOff=0}={}){
   const gltf=await loadAsset(name);
   const o=cloneStatic(gltf);
+  if(name.startsWith('building_')&&window.__redRoofTex)o.traverse(m=>{if(m.isMesh){
+    const ms=Array.isArray(m.material)?m.material:[m.material];
+    for(const mt of ms){if(mt.map)mt.map=window.__redRoofTex;if(mt.color)mt.color.set(0xffffff);}
+  }});
+  if(/trees_|tree_single/.test(name))o.traverse(m=>{if(m.isMesh){
+    const ms=Array.isArray(m.material)?m.material:[m.material];
+    for(const mt of ms)if(mt.color)mt.color.set(0xd8e8b0);
+  }});
+  if(/pillar|stairs|wall_|arch_gate/.test(name))o.traverse(m=>{if(m.isMesh){
+    const ms=Array.isArray(m.material)?m.material:[m.material];
+    for(const mt of ms)if(mt.color)mt.color.set(0xe6d3ac);
+  }});
   o.scale.setScalar(scale);o.rotation.y=rotY;
   o.position.set(x,groundHeight(x,z)+yOff,z);
   scene.add(o);
@@ -266,6 +335,7 @@ async function buildWorld(){
   for(const [x,z,s] of [[-5,-6,1.8],[5.5,-20,2],[-4.8,-27,1.6],[12,-16,2.2]])
     await place('rock_single_B.gltf',x,z,{scale:s,rotY:rand(0,6),collide:1.2});
   const bridge=await place('building_bridge_A.gltf',0,-16,{scale:3.4,rotY:0});
+  bridge.scale.set(4.8,3.4,3.6);
   bridge.position.y=groundHeight(0,-16)-0.15;
   // mountains/hills backdrop sides
   await place('mountain_A_grass_trees.gltf',-24,-6,{scale:3.4});
@@ -326,8 +396,160 @@ async function buildWorld(){
   await place('tree_dead_large.gltf',10.5,-53,{scale:2.4,collide:1});
   for(const [x,z] of [[-6.4,-60],[6.4,-60],[-6.4,-74],[6.4,-74]])
     await place('candle_lit.gltf.glb',x,z,{scale:1.8});
+  await buildProps();
   scatterDetails();makeMotes();
 }
+
+/* prop dac trung kieu mau: chum gom, xuong rong, dua, cau tau + thuyen buom, bien go */
+function canvasTex(draw,w=256,h=256){const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  draw(cv.getContext('2d'),w,h);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t;}
+function makePot(x,z,s=1,band='#2a9d8f'){
+  const pts=[];for(const [r,y] of [[0.01,0],[0.42,0.02],[0.55,0.3],[0.58,0.62],[0.42,0.95],[0.3,1.05],[0.34,1.18],[0.3,1.24]])
+    pts.push(new THREE.Vector2(r,y));
+  const tex=canvasTex((g,w,h)=>{g.fillStyle='#f3ead8';g.fillRect(0,0,w,h);
+    g.fillStyle=band;g.fillRect(0,h*0.42,w,h*0.2);
+    g.fillStyle='#f3ead8';for(let i=0;i<8;i++){g.beginPath();
+      g.moveTo(i*w/8,h*0.62);g.lineTo(i*w/8+w/16,h*0.42);g.lineTo((i+1)*w/8,h*0.62);g.fill();}});
+  const m=new THREE.Mesh(new THREE.LatheGeometry(pts,20),
+    new THREE.MeshStandardMaterial({map:tex,roughness:0.55}));
+  m.scale.setScalar(s);m.position.set(x,groundHeight(x,z),z);
+  m.castShadow=true;m.receiveShadow=true;scene.add(m);colliders.push({x,z,r:0.55*s});
+}
+function makeCactus(x,z,s=1){
+  const g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0x4e9a4e,roughness:0.8});
+  const trunk=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,1.7,6,12),mat);trunk.position.y=1.15;g.add(trunk);
+  for(const [sx,sy] of [[-0.55,1.25],[0.55,1.55]]){
+    const arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.2,0.75,6,10),mat);
+    arm.position.set(sx,sy,0);g.add(arm);
+    const join=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,0.55,10),mat);
+    join.rotation.z=Math.PI/2;join.position.set(sx*0.62,sy-0.42,0);g.add(join);
+  }
+  const flowerMat=new THREE.MeshStandardMaterial({color:0xff8fb8,roughness:0.6});
+  for(const [fx,fy] of [[0,2.35],[-0.55,1.95],[0.55,2.25]]){
+    const f=new THREE.Mesh(new THREE.SphereGeometry(0.16,10,8),flowerMat);
+    f.position.set(fx,fy,0);f.scale.y=0.6;g.add(f);
+  }
+  g.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+  g.scale.setScalar(s);g.position.set(x,groundHeight(x,z),z);g.rotation.y=rand(0,6.28);
+  scene.add(g);colliders.push({x,z,r:0.5*s});
+}
+function makePalm(x,z,s=1,lean=0.16){
+  const g=new THREE.Group();
+  const trunkMat=new THREE.MeshStandardMaterial({map:window.__tex.wood,color:0xc9a06a,roughness:1});
+  let px=0,py=0;
+  for(let i=0;i<5;i++){
+    const seg=new THREE.Mesh(new THREE.CylinderGeometry(0.3-i*0.03,0.34-i*0.03,1.05,9),trunkMat);
+    seg.position.set(px,py+0.5,0);seg.rotation.z=-lean;g.add(seg);
+    px+=Math.sin(lean)*1.0;py+=Math.cos(lean)*1.0;
+  }
+  const leafMat=new THREE.MeshStandardMaterial({color:0x3f9e4d,roughness:0.85,side:THREE.DoubleSide});
+  for(let i=0;i<8;i++){
+    const leaf=new THREE.Mesh(new THREE.ConeGeometry(0.42,3.1,6),leafMat);
+    const a=i/8*Math.PI*2;
+    leaf.position.set(px+Math.cos(a)*1.25,py+0.55,Math.sin(a)*1.25);
+    leaf.rotation.set(Math.sin(a)*1.25,0,-Math.cos(a)*1.25);
+    leaf.scale.z=0.28;g.add(leaf);
+  }
+  for(let i=0;i<3;i++){
+    const nut=new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8),
+      new THREE.MeshStandardMaterial({color:0x8a6238,roughness:0.9}));
+    nut.position.set(px+rand(-0.3,0.3),py-0.15,rand(-0.3,0.3));g.add(nut);
+  }
+  g.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+  g.scale.setScalar(s);g.position.set(x,groundHeight(x,z),z);g.rotation.y=rand(0,6.28);
+  scene.add(g);colliders.push({x,z,r:0.55*s});
+}
+function makeSign(x,z,rotY=0){
+  const g=new THREE.Group();
+  const woodMat=new THREE.MeshStandardMaterial({map:window.__tex.wood,color:0xb98a56,roughness:1});
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,1.7,8),woodMat);
+  post.position.y=0.85;g.add(post);
+  const board=new THREE.Mesh(new THREE.BoxGeometry(1.25,0.62,0.09),woodMat);
+  board.position.y=1.45;g.add(board);
+  g.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+  g.position.set(x,groundHeight(x,z),z);g.rotation.y=rotY;scene.add(g);
+  colliders.push({x,z,r:0.35});
+}
+function makeDockBoat(){
+  const woodMat=new THREE.MeshStandardMaterial({map:window.__tex.wood,color:0xffffff,roughness:0.95});
+  const darkWood=new THREE.MeshStandardMaterial({map:window.__tex.wood,color:0xd8b088,roughness:1});
+  // cau tau go keo ra bien phia dong nam bai bien
+  const dock=new THREE.Group();
+  for(let i=0;i<9;i++){
+    const plank=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.16,0.92),i%2?woodMat:darkWood);
+    plank.position.set(0,0.55,i*0.98);dock.add(plank);
+    for(const sx of [-1.15,1.15]){
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.16,1.7,9),darkWood);
+      post.position.set(sx,-0.1,i*0.98);dock.add(post);
+    }
+  }
+  dock.position.set(-9.8,0,34.2);dock.rotation.y=Math.PI/2-0.1;
+  dock.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+  scene.add(dock);
+  // thuyen buom canh cau tau
+  const boat=new THREE.Group();
+  const hullShape=new THREE.Shape();
+  hullShape.moveTo(-2.5,0.9);hullShape.quadraticCurveTo(-2.2,0.1,-1.1,-0.25);
+  hullShape.lineTo(1.5,-0.25);hullShape.quadraticCurveTo(2.6,0.15,2.9,1.15);
+  hullShape.lineTo(2.2,1.05);hullShape.quadraticCurveTo(0,0.55,-1.9,0.95);hullShape.closePath();
+  const hull=new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape,{depth:1.7,bevelEnabled:true,bevelSize:0.22,bevelThickness:0.22,bevelSegments:2}),
+    new THREE.MeshStandardMaterial({map:window.__tex.wood,color:0xe0aa68,roughness:0.85}));
+  hull.position.z=-0.85;boat.add(hull);
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(4.3,0.14,1.55),
+    new THREE.MeshStandardMaterial({map:window.__tex.wood,color:0xd8ae74,roughness:0.9}));
+  deck.position.set(0.1,0.82,0);boat.add(deck);
+  const mast=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.12,5.4,9),darkWood);
+  mast.position.set(0.3,3.4,0);boat.add(mast);
+  const sailTex=canvasTex((g,w,h)=>{g.fillStyle='#f7f1e2';g.fillRect(0,0,w,h);
+    g.fillStyle='#c0392b';g.fillRect(0,0,w,h*0.16);
+    g.strokeStyle='#c0392b';g.lineWidth=13;g.beginPath();g.arc(w/2,h*0.58,52,0,7);g.stroke();
+    g.fillStyle='#e67e22';g.beginPath();g.arc(w/2,h*0.58,24,0,7);g.fill();
+    g.strokeStyle='#2a9d8f';g.lineWidth=9;g.beginPath();g.arc(w/2,h*0.58,72,0,7);g.stroke();});
+  const sailShape=new THREE.Shape();
+  sailShape.moveTo(0,0);sailShape.quadraticCurveTo(1.9,0.7,2.15,2.2);
+  sailShape.quadraticCurveTo(1.1,3.4,0,3.9);sailShape.closePath();
+  const sail=new THREE.Mesh(new THREE.ShapeGeometry(sailShape,12),
+    new THREE.MeshStandardMaterial({map:sailTex,side:THREE.DoubleSide,roughness:0.85}));
+  sail.position.set(0.42,1.5,0);boat.add(sail);
+  const boom=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,2.5,8),darkWood);
+  boom.rotation.z=Math.PI/2-0.18;boom.position.set(1.45,1.62,0);boat.add(boom);
+  boat.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+  boat.scale.setScalar(0.85);boat.position.set(-9.6,-0.3,39.2);boat.rotation.y=0.45;
+  scene.add(boat);
+  window.__boat=boat;
+}
+async function buildProps(){
+  // bac thang da noi tang o hanh lang duong chinh
+  const stepMat=new THREE.MeshStandardMaterial({map:window.__tex.rock,color:0xe8cfa4,roughness:1});
+  const stepTopMat=new THREE.MeshStandardMaterial({map:window.__tex.cobble,color:0xf2e2c0,roughness:0.95});
+  for(const bz of STAIR_Z){
+    const lowH=groundHeight(0,bz+2.2),highH=groundHeight(0,bz-2.2),rise=(highH-lowH)/6;
+    for(let i=0;i<6;i++){
+      const step=new THREE.Mesh(new THREE.BoxGeometry(4.7,rise*(i+1)+0.12,0.66),
+        [stepMat,stepMat,stepTopMat,stepMat,stepMat,stepMat]);
+      step.position.set(0,lowH+(rise*(i+1)+0.12)/2-0.06,bz+1.55-i*0.6);
+      step.castShadow=true;step.receiveShadow=true;scene.add(step);
+    }
+    for(const sx of [-2.6,2.6]){
+      const cheek=new THREE.Mesh(new THREE.BoxGeometry(0.55,highH-lowH+0.5,4.1),stepMat);
+      cheek.position.set(sx,lowH+(highH-lowH+0.5)/2-0.2,bz+0.1);
+      cheek.castShadow=true;cheek.receiveShadow=true;scene.add(cheek);
+    }
+  }
+  makeDockBoat();
+  makePot(-3.4,39.5,1.15,'#2a9d8f');makePot(-4.4,38.6,0.9,'#d97b36');
+  makePot(6.8,21.5,1.1,'#d97b36');makePot(7.7,22.4,0.85,'#2a9d8f');
+  makePot(-6.9,15.8,1.05,'#2a9d8f');makePot(4.2,5.8,1,'#d97b36');
+  makePot(-4.6,-33.5,1.1,'#8a4b8f');makePot(5.2,-58.5,1.15,'#2a9d8f');
+  makePot(-5.2,-58.5,1.15,'#d97b36');
+  makeCactus(12.5,30,1.25);makeCactus(-13,35,1.05);makeCactus(13.5,-38,1.15);
+  makeCactus(-13.5,-58,1.2);makeCactus(12,-70,1);
+  makePalm(-9,42.5,1.15);makePalm(13.8,36,1.05,-0.2);makePalm(-13.5,28.5,1);
+  makePalm(12.5,-12,1.1);makePalm(-12.8,-18,1,-0.18);
+  makeSign(3.4,27.5,0.3);makeSign(-3.4,5.5,-0.3);makeSign(3.4,-28.5,0.2);
+  makeSign(-3.6,-54.5,-0.2);
+}
+
 let gateGroup=null,gateDoor=null,gateOpen=false,gateAnim=0;
 
 /* ================= characters ================= */
@@ -372,7 +594,39 @@ function setQuest(q){state.quest=q;$('quest').textContent=QUESTS[q];}
 let toastTimer=0;
 function toast(msg,sec=2.6){const t=$('toast');t.textContent=msg;t.style.opacity=1;toastTimer=sec;}
 function addCoins(n){state.coins+=n;$('coins').textContent=state.coins;}
-function updateHp(){$('hpBar').style.width=clamp(state.playerHp/state.playerMax*100,0,100)+'%';}
+function updateHp(){
+  $('hpBar').style.width=clamp(state.playerHp/state.playerMax*100,0,100)+'%';
+  const hearts=document.querySelectorAll('#hearts .heart');
+  hearts.forEach((h,i)=>{h.classList.toggle('off',state.playerHp<=(i)*25);});
+}
+let energy=100;
+function updateEnergy(dt){
+  energy=clamp(energy+dt*26,0,100);
+  const el=$('energyBar');if(el)el.style.width=energy+'%';
+}
+const QUEST_TARGETS=[[1.8,14.2],[0,-14],[0,-50.5],[0,-73],[0,-73]];
+let minimapT=0;
+function drawMinimap(dt){
+  minimapT-=dt;if(minimapT>0)return;minimapT=0.12;
+  const cv=$('minimap');if(!cv)return;
+  const g=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const mx=x=>(x+22)/44*W, mz=z=>(z+82)/128*H;
+  g.clearRect(0,0,W,H);
+  g.fillStyle='#2e7fb8';g.fillRect(0,0,W,H);
+  const zones=[[46,26,'#f0d69c'],[26,4,'#7fbc55'],[4,-30,'#4c8f42'],[-30,-52,'#8a7358'],[-52,-82,'#e2cd9e']];
+  for(const [z1,z2,c] of zones){g.fillStyle=c;g.fillRect(mx(-16.5),mz(z2),mx(16.5)-mx(-16.5),mz(z1)-mz(z2));}
+  g.strokeStyle='rgba(255,244,214,.9)';g.lineWidth=3;g.beginPath();
+  for(let z=44;z>=-79;z-=4){const x=Math.sin(z*0.35)*0.35;z===44?g.moveTo(mx(x),mz(z)):g.lineTo(mx(x),mz(z));}
+  g.stroke();
+  g.fillStyle='#c0392b';
+  for(const e of enemies)if(!e.dead&&dist(e.x,e.z,P.x,P.z)<22){g.beginPath();g.arc(mx(e.x),mz(e.z),2.6,0,7);g.fill();}
+  const [tx,tz]=QUEST_TARGETS[state.quest]||[0,0];
+  g.fillStyle='#ffcf3f';g.strokeStyle='#8a5a00';g.lineWidth=1.5;
+  g.beginPath();g.arc(mx(tx),mz(tz),4.5+Math.sin(performance.now()/240)*1.2,0,7);g.fill();g.stroke();
+  g.save();g.translate(mx(P.x),mz(P.z));g.rotate(Math.atan2(Math.sin(P.angle),-Math.cos(P.angle)));
+  g.fillStyle='#fff';g.strokeStyle='#1565c0';g.lineWidth=1.6;
+  g.beginPath();g.moveTo(0,-6);g.lineTo(4.4,5);g.lineTo(0,2.6);g.lineTo(-4.4,5);g.closePath();g.fill();g.stroke();g.restore();
+}
 
 /* audio synth */
 let AC=null;
@@ -448,13 +702,13 @@ const enemies=[],npcs=[],interactables=[];
 
 async function spawnPlayer(){
   const gltf=await loadAsset('Knight.glb');
-  player=makeActor(gltf,1.22);
+  player=makeActor(gltf,1.06);
   player.group.position.set(P.x,groundHeight(P.x,P.z),P.z);
   player.play('Idle');
 }
 async function spawnNpc(file,x,z,name,lines,faceAngle=Math.PI){
   const gltf=await loadAsset(file);
-  const a=makeActor(gltf,1.2);
+  const a=makeActor(gltf,1.04);
   a.group.position.set(x,groundHeight(x,z),z);
   a.group.rotation.y=faceAngle;
   a.play('Idle');
@@ -495,7 +749,7 @@ const ENEMY_TYPES={
   rogue:{file:'Skeleton_Rogue.glb',hp:46,speed:3.4,dmg:11,scale:1.22,coins:10,name:'Xương trộm'},
   warrior:{file:'Skeleton_Warrior.glb',hp:70,speed:2.7,dmg:15,scale:1.3,coins:16,name:'Xương chiến'},
   mage:{file:'Skeleton_Mage.glb',hp:52,speed:2.4,dmg:13,scale:1.22,coins:18,name:'Xương pháp sư'},
-  boss:{file:'Skeleton_Warrior.glb',hp:420,speed:2.9,dmg:22,scale:2.35,coins:200,name:'Xương Vương'},
+  boss:{file:'Skeleton_Warrior.glb',hp:420,speed:2.9,dmg:22,scale:2.05,coins:200,name:'Xương Vương'},
 };
 async function spawnEnemy(type,x,z){
   const cfg=ENEMY_TYPES[type];
@@ -658,6 +912,8 @@ function doAttack(){
 }
 function doRoll(){
   if(!state.started||state.over||P.dead||P.rollCd>0||dialogNpc)return;
+  if(energy<25){toast('Hết năng lượng, chờ hồi!',1.2);return;}
+  energy-=25;
   P.rollT=0.42;P.rollCd=0.75;
   player.play('Dodge_Forward',{once:true,speed:1.6});
   beep(300,0.12,'sine',0.06,200);
@@ -750,13 +1006,13 @@ function updatePlayer(dt){
     const sp=P.speed*(P.rollT>0?1.85:1)*(P.atkAnimT>0?0.35:1);
     let nx=P.x+Math.sin(P.angle)*sp*dt*Math.min(1,len+0.25);
     let nz=P.z+Math.cos(P.angle)*sp*dt*Math.min(1,len+0.25);
-    [nx,nz]=collide(nx,nz);P.x=nx;P.z=nz;
+    [nx,nz]=tryMove(P.x,P.z,nx,nz);[nx,nz]=collide(nx,nz);P.x=nx;P.z=nz;
     if(P.rollT<=0&&P.atkAnimT<=0&&P.hurtT<=0)
       player.play(len>0.75?'Running_A':'Walking_A',{speed:len>0.75?1.05:1.15});
   }else if(P.rollT>0){
     let nx=P.x+Math.sin(P.angle)*P.speed*1.7*dt;
     let nz=P.z+Math.cos(P.angle)*P.speed*1.7*dt;
-    [nx,nz]=collide(nx,nz);P.x=nx;P.z=nz;
+    [nx,nz]=tryMove(P.x,P.z,nx,nz);[nx,nz]=collide(nx,nz);P.x=nx;P.z=nz;
   }else if(P.atkAnimT<=0&&P.hurtT<=0&&!P.dead){
     player.play('Idle');
   }
@@ -824,7 +1080,7 @@ function updateEnemies(dt){
       let nx=e.x+moveX*speed*dt,nz=e.z+moveZ*speed*dt;
       // separation from other enemies
       for(const o of enemies){if(o!==e&&!o.dead){const dd=dist(nx,nz,o.x,o.z);if(dd<1.3&&dd>0.01){nx+=(nx-o.x)/dd*dt*2;nz+=(nz-o.z)/dd*dt*2;}}}
-      [nx,nz]=collide(nx,nz,0.6*e.cfg.scale);e.x=nx;e.z=nz;
+      [nx,nz]=tryMove(e.x,e.z,nx,nz);[nx,nz]=collide(nx,nz,0.6*e.cfg.scale);e.x=nx;e.z=nz;
     }
     e.actor.group.position.set(e.x,groundHeight(e.x,e.z),e.z);
     e.actor.group.rotation.y=e.angle;
@@ -856,7 +1112,8 @@ function animate(){
     gateDoor.position.y=groundHeight(0,-56)-gateAnim*3.4;
   }
   if(state.started&&player){
-    updatePlayer(dt);updateEnemies(dt);updateNpcs(dt);
+    updatePlayer(dt);updateEnemies(dt);updateNpcs(dt);updateEnergy(dt);drawMinimap(dt);
+    if(window.__boat)window.__boat.position.y=-0.35+Math.sin(performance.now()/900)*0.09;
     // camera nghiêng cố định đi theo, không xoay tự do, không quán tính
     const tx=P.x,ty=groundHeight(P.x,P.z),tz=P.z;
     const cx=tx,cy=ty+CAM.h,cz=tz+CAM.back;
@@ -905,6 +1162,19 @@ async function boot(){
   $('startBtn').textContent='ĐANG TẢI...';
   const allAssets=['tent.gltf','crate_A_big.gltf','barrel.gltf','rock_single_A.gltf','rock_single_B.gltf','rock_single_C.gltf','rock_single_D.gltf','rock_single_E.gltf','tree_single_A.gltf','tree_single_B.gltf','building_home_A_green.gltf','building_home_B_green.gltf','building_tavern_green.gltf','building_market_green.gltf','building_well_green.gltf','building_church_green.gltf','lantern_standing.gltf','fence_wood_straight.gltf','trees_A_large.gltf','trees_B_large.gltf','trees_A_medium.gltf','trees_B_medium.gltf','trees_A_small.gltf','building_bridge_A.gltf','mountain_A_grass_trees.gltf','mountain_B_grass.gltf','hills_A_trees.gltf','hills_B.gltf','tree_dead_large.gltf','tree_dead_medium.gltf','torch_lit.gltf.glb','shrine.gltf','barrel_large.gltf.glb','rubble_large.gltf.glb','wall_straight.gltf','wall_straight_gate.gltf','pillar.gltf.glb','banner_red.gltf.glb','stairs_wide.gltf.glb','candle_lit.gltf.glb','sword_shield.gltf.glb','Knight.glb','Mage.glb','Rogue.glb','Barbarian.glb','Skeleton_Minion.glb','Skeleton_Rogue.glb','Skeleton_Warrior.glb','Skeleton_Mage.glb','chest_gold.glb'];
   await Promise.all(allAssets.map(n=>loadAsset(n)));
+  await new Promise(res=>{
+    const img=new Image();
+    img.onload=()=>{const cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;
+      const g=cv.getContext('2d');g.drawImage(img,0,0);
+      const d=g.getImageData(0,0,cv.width,cv.height),px=d.data;
+      for(let i=0;i<px.length;i+=4){const r=px[i],gr=px[i+1],b=px[i+2];
+        if(gr>r+18&&gr>b+10){px[i]=Math.min(255,gr*1.25);px[i+1]=r*0.75+40;px[i+2]=b*0.8;}}
+      g.putImageData(d,0,0);
+      const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.flipY=false;
+      window.__redRoofTex=t;res();};
+    img.onerror=()=>res();
+    img.src='assets/hexagons_medieval.png';
+  });
   await buildWorld();
   await spawnAll();
   setQuest(0);updateHp();
@@ -934,7 +1204,11 @@ boot().catch(err=>{
 function teleport(x,z){P.x=x;P.z=z;camInit=false;
   if(player){player.group.position.set(x,groundHeight(x,z),z);}}
 function setupShot(name){
-  if(name==='village'){teleport(0,17);P.angle=Math.PI;}
+  if(name==='beach'){teleport(0,33.5);P.angle=Math.PI+0.3;}
+  else if(name==='village'){teleport(0,17);P.angle=Math.PI;}
+  else if(name==='bridge'){teleport(0,-9.5);P.angle=Math.PI;
+    const e=enemies.find(e=>!e.dead&&e.z<-14&&e.z>-24);
+    if(e){e.x=1.8;e.z=-19;e.aggro=true;}}
   else if(name==='forest'){teleport(0,-8);P.angle=Math.PI;
     const e=enemies.find(e=>!e.dead&&e.z<-4&&e.z>-14);
     if(e){e.x=1.6;e.z=-11;e.aggro=true;}

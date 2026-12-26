@@ -1,8 +1,8 @@
 {
-  "version": 2,
-  "versionName": "2.0",
-  "notes": "Camera top-down hơi nghiêng kiểu Oceanhorn, thấy mặt tiền nhà; đồ họa làng/rừng/đền chi tiết hơn.",
-  "zipUrl": "https://namh38873-code.github.io/dao-ngoc-3d-web/game-v2.zip",
-  "size": 4036639,
-  "sha256": "c1e621ddc96f819299cda5099667093e220392d876d25a96b306ac5adef818bd"
+  "version": 3,
+  "versionName": "3.0",
+  "zipUrl": "https://namh38873-code.github.io/dao-ngoc-3d-web/game-v3.zip",
+  "size": 4319518,
+  "sha256": "611666cb162b6a29a92cfad58a14334436c5eba40170682b1d20b3f85da29aaa",
+  "notes": "Đảo nhiều tầng vách đá + bậc thang đá, đường lát đá cuội, cầu tàu thuyền buồm, làng mái ngói đỏ, màu nắng ấm, HUD tim + năng lượng + minimap kiểu mẫu Oceanhorn."
 }
